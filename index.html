@@ -1358,6 +1358,37 @@
       min-height: 120px;
     }
 
+    /* ---------- Toast ---------- */
+    .toast {
+      position: fixed;
+      bottom: 100px;
+      left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      padding: 14px 22px;
+      border-radius: 12px;
+      background: rgba(11, 13, 22, 0.95);
+      border: 1px solid var(--border);
+      color: #fff;
+      font-size: 0.9rem;
+      font-weight: 500;
+      z-index: 5000;
+      opacity: 0;
+      visibility: hidden;
+      transition: 0.3s;
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      max-width: 90vw;
+      text-align: center;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+    }
+    .toast.show {
+      opacity: 1;
+      visibility: visible;
+      transform: translateX(-50%) translateY(0);
+    }
+    .toast.success { border-color: rgba(34, 197, 94, 0.45); }
+    .toast.error { border-color: rgba(244, 114, 182, 0.45); }
+
     /* ---------- Footer ---------- */
     footer {
       border-top: 1px solid var(--border);
@@ -2212,24 +2243,41 @@
           </div>
         </div>
 
-        <form class="form-card glass reveal" id="contactForm" style="--d: 2">
+        <!-- FIXED: Form now posts to FormSubmit (works on GitHub Pages) -->
+        <form class="form-card glass reveal" id="contactForm"
+              action="https://formsubmit.co/haseebimtiyax@gmail.com"
+              method="POST" style="--d: 2">
+
+          <!-- FormSubmit settings -->
+          <input type="hidden" name="_subject" value="New message from your portfolio" />
+          <input type="hidden" name="_captcha" value="false" />
+          <input type="hidden" name="_template" value="table" />
+          <input type="text" name="_honey" style="display:none" tabindex="-1" autocomplete="off" />
+
           <div class="form-row">
             <div class="field">
               <label for="name">Name</label>
-              <input type="text" id="name" placeholder="Your name" required />
+              <input type="text" id="name" name="name" placeholder="Your name" required />
             </div>
             <div class="field">
               <label for="email">Email</label>
-              <input type="email" id="email" placeholder="you@example.com" required />
+              <input type="email" id="email" name="email" placeholder="you@example.com" required />
             </div>
           </div>
           <div class="field">
             <label for="message">Message</label>
-            <textarea id="message" placeholder="Tell me about the role, project, or problem..." required></textarea>
+            <textarea id="message" name="message" placeholder="Tell me about the role, project, or problem..." required></textarea>
           </div>
-          <button type="submit" class="btn btn-primary magnetic" style="width: 100%">
+          <button type="submit" id="sendBtn" class="btn btn-primary magnetic" style="width: 100%">
             Send Message <i class="fas fa-paper-plane"></i>
           </button>
+
+          <p style="margin-top:14px; font-size:.8rem; color:var(--muted); text-align:center;">
+            Or email me directly at
+            <a href="mailto:haseebimtiyax@gmail.com" style="color:var(--accent); text-decoration:none;">
+              haseebimtiyax@gmail.com
+            </a>
+          </p>
         </form>
       </div>
     </section>
@@ -2251,6 +2299,9 @@
   <a href="#home" class="to-top" id="toTop" aria-label="Back to top">
     <i class="fas fa-arrow-up"></i>
   </a>
+
+  <!-- Toast notification -->
+  <div class="toast" id="toast"></div>
 
   <script>
     document.addEventListener('DOMContentLoaded', () => {
@@ -2566,17 +2617,73 @@
         profileWrap.style.transform = '';
       });
 
-      /* ---------- Contact Form ---------- */
+      /* ---------- Contact Form (FormSubmit AJAX) ---------- */
       const contactForm = document.getElementById('contactForm');
-      contactForm.addEventListener('submit', (e) => {
+      const sendBtn = document.getElementById('sendBtn');
+      const toastEl = document.getElementById('toast');
+      let toastTimer;
+
+      function showToast(msg, type = 'success') {
+        toastEl.textContent = msg;
+        toastEl.className = 'toast show ' + type;
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.remove('show'), 4500);
+      }
+
+      contactForm.addEventListener('submit', async (e) => {
         e.preventDefault();
+
         const name = document.getElementById('name').value.trim();
         const email = document.getElementById('email').value.trim();
         const message = document.getElementById('message').value.trim();
 
-        const subject = encodeURIComponent(`Portfolio contact from ${name}`);
-        const body = encodeURIComponent(`Name: ${name}\nEmail: ${email}\n\n${message}`);
-        window.location.href = `mailto:haseebimtiyax@gmail.com?subject=${subject}&body=${body}`;
+        if (!name || !email || !message) {
+          showToast('Please fill in all fields.', 'error');
+          return;
+        }
+
+        const original = sendBtn.innerHTML;
+        sendBtn.disabled = true;
+        sendBtn.innerHTML = 'Sending… <i class="fas fa-spinner fa-spin"></i>';
+
+        try {
+          const res = await fetch('https://formsubmit.co/ajax/haseebimtiyax@gmail.com', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json'
+            },
+            body: JSON.stringify({
+              name,
+              email,
+              message,
+              _subject: 'New message from your portfolio',
+              _template: 'table'
+            })
+          });
+
+          const data = await res.json().catch(() => ({}));
+
+          if (!res.ok || data.success === 'false' || data.success === false) {
+            throw new Error(data.message || 'FormSubmit rejected the request');
+          }
+
+          showToast('✅ Message sent! I will reply soon.', 'success');
+          contactForm.reset();
+        } catch (err) {
+          console.error(err);
+          showToast('❌ Could not send. Opening your email app as backup…', 'error');
+
+          const subject = encodeURIComponent(`Portfolio contact from ${name}`);
+          const body = encodeURIComponent(`Name: ${name}\nEmail: ${email}\n\n${message}`);
+          setTimeout(() => {
+            window.location.href =
+              `mailto:haseebimtiyax@gmail.com?subject=${subject}&body=${body}`;
+          }, 1200);
+        } finally {
+          sendBtn.disabled = false;
+          sendBtn.innerHTML = original;
+        }
       });
     });
   </script>
